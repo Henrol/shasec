@@ -1,6 +1,8 @@
 using Serilog;
 using Shasec.Data;
+using Shasec.Client;
 using Shasec.Server.Services;
+using MudBlazor.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -78,6 +80,13 @@ try
     // Add Controllers
     builder.Services.AddControllers();
 
+    builder.Services.AddRazorComponents()
+        .AddInteractiveWebAssemblyComponents();
+    builder.Services.AddMudServices();
+    // HttpClient used by pages in server pre-render pass (pre-render is disabled below)
+    builder.Services.AddScoped(sp =>
+        new HttpClient { BaseAddress = new Uri("http://localhost:8080") });
+
     var app = builder.Build();
 
     // Configure the HTTP request pipeline
@@ -94,6 +103,7 @@ try
     app.UseRouting();
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseAntiforgery();
 
     // Map API controllers
     app.MapControllers();
@@ -102,8 +112,9 @@ try
     app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }))
         .WithName("HealthCheck");
 
-    // All other requests served by the Blazor WASM index.html
-    app.MapFallbackToFile("index.html");
+    // Serve Blazor Web App — CSS is in App.razor <head> so icons are styled even when pre-rendered
+    app.MapRazorComponents<App>()
+        .AddInteractiveWebAssemblyRenderMode();
 
     // Database initialization + admin seed
     using (var scope = app.Services.CreateScope())
