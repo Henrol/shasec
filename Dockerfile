@@ -15,7 +15,7 @@ WORKDIR /app
 COPY --from=build /app/publish .
 
 # Non-root user for security
-RUN useradd -m appuser && chown -R appuser /app
+RUN useradd -m appuser && mkdir -p /app/data && chown -R appuser /app
 USER appuser
 
 ENTRYPOINT ["dotnet", "Shasec.dll"]

@@ -1,6 +1,5 @@
 using Serilog;
 using Shasec.Data;
-using Shasec.Client;
 using Shasec.Server.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -35,9 +34,10 @@ try
     var environment = builder.Environment;
     if (environment.IsDevelopment())
     {
-        // Use SQLite for development
+        // SQLite — use /app/data in container so the DB survives restarts via mounted volume
+        var dbPath = Path.Combine(builder.Configuration["Sqlite:DataDirectory"] ?? ".", "shasec.db");
         builder.Services.AddDbContext<ShasecDbContext>(options =>
-            options.UseSqlite("Data Source=shasec.db"));
+            options.UseSqlite($"Data Source={dbPath}"));
     }
     else
     {
@@ -78,10 +78,6 @@ try
     // Add Controllers
     builder.Services.AddControllers();
 
-    // Add Blazor services
-    builder.Services.AddRazorComponents()
-        .AddInteractiveWebAssemblyComponents();
-
     var app = builder.Build();
 
     // Configure the HTTP request pipeline
@@ -89,36 +85,34 @@ try
     {
         app.UseWebAssemblyDebugging();
     }
-    else
-    {
-        app.UseExceptionHandler("/Error");
-        app.UseHsts();
-    }
 
-    app.UseHttpsRedirection();
+    // Only redirect to HTTPS if a port is configured (not in plain-HTTP Docker setups)
+    if (!string.IsNullOrEmpty(builder.Configuration["ASPNETCORE_HTTPS_PORT"]))
+        app.UseHttpsRedirection();
     app.UseStaticFiles();
     app.UseCors("AllowAll");
+    app.UseRouting();
     app.UseAuthentication();
     app.UseAuthorization();
-    app.UseRouting();
 
     // Map API controllers
     app.MapControllers();
-
-    // Map Blazor components
-    app.MapRazorComponents<App>()
-        .AddInteractiveWebAssemblyRenderMode();
 
     // Health check endpoint
     app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }))
         .WithName("HealthCheck");
 
-    // Database initialization
+    // All other requests served by the Blazor WASM index.html
+    app.MapFallbackToFile("index.html");
+
+    // Database initialization + admin seed
     using (var scope = app.Services.CreateScope())
     {
         var dbContext = scope.ServiceProvider.GetRequiredService<ShasecDbContext>();
+        var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         dbContext.Database.Migrate();
         Log.Information("Database migration completed");
+        await SeedAdminAsync(dbContext, config);
     }
 
     app.Run();
@@ -130,4 +124,34 @@ catch (Exception ex)
 finally
 {
     await Log.CloseAndFlushAsync();
+}
+
+// Creates the initial admin account on first run if none exists.
+// Credentials come from config (InitialAdmin:Username / InitialAdmin:Password).
+static async Task SeedAdminAsync(ShasecDbContext db, IConfiguration config)
+{
+    if (db.Users.Any()) return;
+
+    var username = config["InitialAdmin:Username"];
+    var password = config["InitialAdmin:Password"];
+
+    if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+    {
+        Log.Warning("No users exist and InitialAdmin:Username/Password not configured — no admin seeded");
+        return;
+    }
+
+    db.Users.Add(new Shasec.Data.Entities.User
+    {
+        Username = username,
+        Email = config["InitialAdmin:Email"] ?? $"{username}@localhost",
+        DisplayName = username,
+        PasswordHash = Shasec.Common.Utilities.PasswordHasher.HashPassword(password),
+        IsAdmin = true,
+        IsActive = true,
+        CreatedAt = DateTime.UtcNow
+    });
+
+    await db.SaveChangesAsync();
+    Log.Information("Initial admin account '{Username}' created", username);
 }

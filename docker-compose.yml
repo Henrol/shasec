@@ -6,27 +6,20 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      - ConnectionStrings__DefaultConnection=${DB_CONNECTION_STRING}
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Sqlite__DataDirectory=/app/data
       - Jwt__Secret=${JWT_SECRET}
       - Encryption__Key=${ENCRYPTION_KEY}
       - Oidc__AzureEntra__Authority=${AZURE_ENTRA_AUTHORITY:-}
       - Oidc__AzureEntra__ClientId=${AZURE_ENTRA_CLIENT_ID:-}
       - Oidc__AzureEntra__ClientSecret=${AZURE_ENTRA_CLIENT_SECRET:-}
       - Oidc__AzureEntra__Enabled=${AZURE_ENTRA_ENABLED:-false}
-    depends_on:
-      - db
-    restart: unless-stopped
-
-  db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    environment:
-      - ACCEPT_EULA=Y
-      - SA_PASSWORD=${DB_SA_PASSWORD}
-      - MSSQL_PID=Express
+      - InitialAdmin__Username=${INITIAL_ADMIN_USERNAME:-}
+      - InitialAdmin__Password=${INITIAL_ADMIN_PASSWORD:-}
+      - InitialAdmin__Email=${INITIAL_ADMIN_EMAIL:-}
     volumes:
-      - sqldata:/var/opt/mssql
+      - sqlitedata:/app/data
     restart: unless-stopped
 
 volumes:
-  sqldata:
+  sqlitedata:
