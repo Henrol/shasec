@@ -2,8 +2,6 @@ using Serilog;
 using Shasec.Data;
 using Shasec.Client;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 // Configure Serilog logging
 Log.Logger = new LoggerConfiguration()
@@ -13,22 +11,86 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
-    var builder = WebAssemblyHostBuilder.CreateDefault(args);
-    builder.RootComponents.Add<App>("#app");
-    builder.RootComponents.Add<HeadOutlet>("head::after");
+    var builder = WebApplication.CreateBuilder(args);
 
-    builder.Services.AddScoped(sp => new HttpClient 
-    { 
-        BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) 
-    });
+    // Add Serilog
+    builder.Host.UseSerilog();
 
-    // Add logging
-    builder.Services.AddLogging(config =>
+    // Add services
+    builder.Services.AddCors(options =>
     {
-        config.AddDebug();
+        options.AddPolicy("AllowAll", policy =>
+        {
+            policy.AllowAnyOrigin()
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        });
     });
 
-    await builder.Build().RunAsync();
+    // Add Entity Framework Core
+    var environment = builder.Environment;
+    if (environment.IsDevelopment())
+    {
+        // Use SQLite for development
+        builder.Services.AddDbContext<ShasecDbContext>(options =>
+            options.UseSqlite("Data Source=shasec.db"));
+    }
+    else
+    {
+        // Use SQL Server for production
+        var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+        builder.Services.AddDbContext<ShasecDbContext>(options =>
+            options.UseSqlServer(connectionString));
+    }
+
+    // Add AutoMapper
+    builder.Services.AddAutoMapper(typeof(Program));
+
+    // Add Controllers
+    builder.Services.AddControllers();
+
+    // Add Blazor services
+    builder.Services.AddRazorComponents()
+        .AddInteractiveWebAssemblyComponents();
+
+    var app = builder.Build();
+
+    // Configure the HTTP request pipeline
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseWebAssemblyDebugging();
+    }
+    else
+    {
+        app.UseExceptionHandler("/Error");
+        app.UseHsts();
+    }
+
+    app.UseHttpsRedirection();
+    app.UseStaticFiles();
+    app.UseCors("AllowAll");
+    app.UseRouting();
+
+    // Map API controllers
+    app.MapControllers();
+
+    // Map Blazor components
+    app.MapRazorComponents<App>()
+        .AddInteractiveWebAssemblyRenderMode();
+
+    // Health check endpoint
+    app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }))
+        .WithName("HealthCheck");
+
+    // Database initialization
+    using (var scope = app.Services.CreateScope())
+    {
+        var dbContext = scope.ServiceProvider.GetRequiredService<ShasecDbContext>();
+        dbContext.Database.Migrate();
+        Log.Information("Database migration completed");
+    }
+
+    app.Run();
 }
 catch (Exception ex)
 {
