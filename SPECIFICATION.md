@@ -39,30 +39,62 @@
 - Optional feature - can be disabled for unrestricted sharing
 - Prevents unauthorized access from different locations
 
-### 2.5 Optional password for reading secret
-- Optional password for reading saved secret or file.
+### 2.5 Optional Password Protection
+- Optional password for reading saved secret or file
+- Passwords are hashed (not stored in plain text)
+- Optional: disabled by default unless user enables it
+
+### 2.6 Multi-Language Support
+- Sender can select language for recipient viewing the shared link
+- English is the default language
+- Language selection applies to the entire UI experience
+
+---
+
+## 2.7 Authentication & Authorization
+
+### Local Accounts
+- SQL database-backed local user accounts
+- Created and managed by administrators
+- Full administrative control
+
+### OIDC Integration
+- Support for OpenID Connect (OIDC) providers
+- Azure Entra (formerly Azure AD) integration
+- Any trusted OIDC provider can be configured
+- Persistent accounts linked to OIDC identities
+- Single sign-on (SSO) capability
+
+### Account Types
+- **Admin Accounts**: Manage users, audit logs, system configuration
+- **User Accounts**: Upload files, manage their own secrets
+- **Anonymous Access**: Text sharing without login
 
 ---
 
 ## 3. Functional Requirements
 
 ### 3.1 Secret Creation
-- [ ] User can paste/input secret text or upload a file
+- [ ] Anonymous users can paste/input secret text without login
+- [ ] Authenticated users can upload files
 - [ ] System generates random unique URL/link
 - [ ] User can set expiration time
 - [ ] User can optionally specify allowed source IP(s)
+- [ ] User can optionally set password protection (optional, hashed)
+- [ ] Sender selects language for recipient viewing (English default)
 - [ ] Confirmation page with shareable link
 - [ ] Option to copy link to clipboard
-- [ ] Language selection after creation
 
 ### 3.2 Secret Retrieval
 - [ ] Secrets accessible via unique URL
 - [ ] IP validation before displaying secret
 - [ ] Display warning if access attempted from unauthorized IP
+- [ ] Password validation if password-protected (hashed comparison)
 - [ ] One-time read option (auto-delete after first access)
 - [ ] Multiple read option (available until expiration)
 - [ ] Display remaining time/expiration countdown
-- [ ] Warning if unusually many read requests. (if link has been compromised)
+- [ ] Warning if unusually many read requests (if link has been compromised)
+- [ ] Recipient sees UI in sender-selected language
 
 ### 3.3 Storage & Management
 - [ ] Secure storage of secrets (encrypted)
@@ -89,8 +121,11 @@
 - [ ] Efficient database queries
 
 ### 4.3 Availability & Reliability
-- [ ] Must support multiple parallell frontends
+- [ ] Database-backed session management for state persistence
+- [ ] Supports multiple parallel frontend instances
+- [ ] Load balancing compatible (stateless backend design)
 - [ ] Graceful error handling
+- [ ] Session failover across instances
 
 ### 4.4 Privacy & Compliance
 - [ ] No data retention beyond expiration
@@ -161,7 +196,11 @@
   allowedIPs: array of IP addresses (optional),
   oneTimeRead: boolean,
   accessCount: integer,
-  isExpired: boolean
+  isExpired: boolean,
+  passwordProtected: boolean,
+  passwordHash: string (hashed, nullable),
+  language: string (default: 'en'),
+  readWarningThreshold: integer (max read requests before warning)
 }
 ```
 
@@ -171,17 +210,47 @@
 
 ### Create Secret
 - **POST** `/api/secrets`
-- Request body: `{ content, lifetime, allowedIPs, oneTimeRead }`
-- Response: `{ link, expiresAt }`
+- Request body: `{ content, lifetime, allowedIPs, oneTimeRead, password (optional), language }`
+- Response: `{ link, expiresAt, secretId }`
+- Authentication: Optional (anonymous for text, required for files)
 
 ### Retrieve Secret
 - **GET** `/api/secrets/{secretId}`
-- Validation: IP check, expiration check
-- Response: `{ content, expiresAt, accessCount }`
+- Query params: `password` (if required)
+- Validation: IP check, expiration check, password validation
+- Response: `{ content, expiresAt, accessCount, language }`
 
-### Delete Secret (Admin)
+### Verify Password
+- **POST** `/api/secrets/{secretId}/verify-password`
+- Request body: `{ password }`
+- Response: `{ valid: boolean }`
+
+### Delete Secret
 - **DELETE** `/api/secrets/{secretId}`
+- Authentication: Creator or Admin
 - Response: `{ success }`
+
+### List Secrets (Admin)
+- **GET** `/api/admin/secrets`
+- Authentication: Admin only
+- Response: `{ secrets: [...], total, page }`
+
+### Get Secret Metrics (Admin)
+- **GET** `/api/admin/secrets/{secretId}/metrics`
+- Authentication: Admin only
+- Response: `{ accessCount, uniqueIPs, lastAccessed, warnings }`
+
+### User Authentication
+- **POST** `/api/auth/login` - Local account login
+- **POST** `/api/auth/oidc/callback` - OIDC provider callback
+- **POST** `/api/auth/logout` - Session logout
+- **GET** `/api/auth/me` - Current user info
+
+### User Management (Admin)
+- **POST** `/api/admin/users` - Create local user
+- **GET** `/api/admin/users` - List users
+- **PUT** `/api/admin/users/{userId}` - Update user
+- **DELETE** `/api/admin/users/{userId}` - Delete user
 
 ---
 
@@ -212,9 +281,18 @@
 
 ## 11. Dependencies & Tools
 
-| Tool/Library | Purpose | Status |
-|---|---|---|
-| [To be added] | [Description] | [To be determined] |
+| Tool/Library | Purpose | Version | Status |
+|---|---|---|---|
+| MudBlazor | UI Component Framework | Latest | Active |
+| Entity Framework Core | ORM for Data Access | Latest | Active |
+| BouncyCastle.Cryptography | Encryption & Hashing | Latest | Active |
+| IdentityModel | OIDC/OAuth2 Client | Latest | Active |
+| AspNetCore.Identity | User Management | Built-in (.NET) | Active |
+| AutoMapper | Object Mapping | Latest | Active |
+| Serilog | Structured Logging | Latest | Active |
+| Docker | Containerization | Latest | Active |
+| SQLite | Default Database (Dev) | Latest | Active |
+| SQL Server | Production Database | 2019+ | Active |
 
 ---
 
