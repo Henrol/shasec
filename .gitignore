@@ -44,6 +44,7 @@ appsettings.*.json
 .env
 .env.local
 .env.*.local
+!.env.example
 secrets.json
 
 # IDE

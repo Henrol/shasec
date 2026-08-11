@@ -1,0 +1,101 @@
+@namespace Shasec.Client.Pages
+@page "/login"
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+
+<PageTitle>Shasec – Login</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="mt-12">
+    <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6">Sign In</MudText>
+
+    <MudCard Elevation="3">
+        <MudCardContent>
+            <MudTextField @bind-Value="_username" Label="Username" Variant="Variant.Outlined"
+                          FullWidth Class="mb-4" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Person" />
+
+            <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password"
+                          Variant="Variant.Outlined" FullWidth Class="mb-4"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Lock"
+                          OnKeyUp="HandleKeyUp" />
+
+            @if (_errorMessage is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMessage</MudAlert>
+            }
+        </MudCardContent>
+
+        <MudCardActions Class="pa-4 pt-0">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth Size="Size.Large"
+                       OnClick="PerformLogin" Disabled="_loading"
+                       StartIcon="@Icons.Material.Filled.Login">
+                @if (_loading) { <MudProgressCircular Size="Size.Small" Indeterminate Class="mr-2" /> }
+                Sign In
+            </MudButton>
+        </MudCardActions>
+    </MudCard>
+
+    <MudDivider Class="my-4" />
+
+    <MudText Typo="Typo.caption" Align="Align.Center" Color="Color.Secondary" Class="d-block mb-2">
+        Or sign in with
+    </MudText>
+    <MudButton Variant="Variant.Outlined" FullWidth StartIcon="@Icons.Material.Filled.Cloud"
+               Href="/auth/oidc/azure" Class="mb-2">
+        Azure Entra (SSO)
+    </MudButton>
+</MudContainer>
+
+@code {
+    private string _username = "";
+    private string _password = "";
+    private bool _loading;
+    private string? _errorMessage;
+
+    private async Task PerformLogin()
+    {
+        if (string.IsNullOrWhiteSpace(_username) || string.IsNullOrWhiteSpace(_password))
+        {
+            _errorMessage = "Username and password are required.";
+            return;
+        }
+
+        _loading = true;
+        _errorMessage = null;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("/api/auth/login", new LoginDto
+            {
+                Username = _username,
+                Password = _password
+            });
+
+            var result = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
+
+            if (response.IsSuccessStatusCode && result?.Success == true)
+            {
+                Snackbar.Add($"Welcome, {result.User?.DisplayName}!", Severity.Success);
+                Nav.NavigateTo("/");
+            }
+            else
+            {
+                _errorMessage = result?.ErrorMessage ?? "Login failed. Please try again.";
+            }
+        }
+        catch
+        {
+            _errorMessage = "Network error. Please check your connection.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await PerformLogin();
+    }
+}

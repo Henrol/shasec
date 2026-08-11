@@ -16,12 +16,13 @@ public class SecretsController : ControllerBase
 {
     private readonly ShasecDbContext _dbContext;
     private readonly ILogger<SecretsController> _logger;
-    private const string EncryptionKey = "SHASEC_SECRET_KEY"; // Should come from config in production
+    private readonly IConfiguration _configuration;
 
-    public SecretsController(ShasecDbContext dbContext, ILogger<SecretsController> logger)
+    public SecretsController(ShasecDbContext dbContext, ILogger<SecretsController> logger, IConfiguration configuration)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -208,8 +209,8 @@ public class SecretsController : ControllerBase
 
     private string EncryptContent(string content)
     {
-        // Simple encryption - in production use proper key management
-        var key = Encoding.UTF8.GetBytes(EncryptionKey.PadRight(32).Substring(0, 32));
+        var keyString = _configuration["Encryption:Key"] ?? "DEFAULT_CHANGE_ME_32CHARS_MINIMUM";
+        var key = Encoding.UTF8.GetBytes(keyString.PadRight(32).Substring(0, 32));
         using (var aes = Aes.Create())
         {
             aes.Key = key;
@@ -235,7 +236,8 @@ public class SecretsController : ControllerBase
     {
         try
         {
-            var key = Encoding.UTF8.GetBytes(EncryptionKey.PadRight(32).Substring(0, 32));
+            var keyString = _configuration["Encryption:Key"] ?? "DEFAULT_CHANGE_ME_32CHARS_MINIMUM";
+            var key = Encoding.UTF8.GetBytes(keyString.PadRight(32).Substring(0, 32));
             var buffer = Convert.FromBase64String(encryptedContent);
 
             using (var aes = Aes.Create())

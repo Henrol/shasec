@@ -3,6 +3,7 @@ using Shasec.Data;
 using Shasec.Shared.Dto;
 using Shasec.Common;
 using Shasec.Common.Utilities;
+using Shasec.Server.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Shasec.Server.Controllers;
@@ -14,12 +15,14 @@ public class AuthController : ControllerBase
     private readonly ShasecDbContext _dbContext;
     private readonly ILogger<AuthController> _logger;
     private readonly IConfiguration _configuration;
+    private readonly JwtService _jwtService;
 
-    public AuthController(ShasecDbContext dbContext, ILogger<AuthController> logger, IConfiguration configuration)
+    public AuthController(ShasecDbContext dbContext, ILogger<AuthController> logger, IConfiguration configuration, JwtService jwtService)
     {
         _dbContext = dbContext;
         _logger = logger;
         _configuration = configuration;
+        _jwtService = jwtService;
     }
 
     /// <summary>
@@ -66,8 +69,7 @@ public class AuthController : ControllerBase
 
             _logger.LogInformation($"User logged in: {user.Username}");
 
-            // Generate JWT token
-            var token = GenerateJwtToken(user);
+            var token = _jwtService.GenerateToken(user);
 
             return Ok(new LoginResponseDto
             {
@@ -168,19 +170,5 @@ public class AuthController : ControllerBase
                 ErrorMessage = Common.Constants.ErrorMessages.ServerError 
             });
         }
-    }
-
-    private string GenerateJwtToken(Data.Entities.User user)
-    {
-        // Simple JWT generation - in production use proper JWT library
-        var jwtSecret = _configuration["Jwt:Secret"];
-        var jwtIssuer = _configuration["Jwt:Issuer"] ?? "Shasec";
-        var jwtAudience = _configuration["Jwt:Audience"] ?? "Shasec";
-        var jwtExpiration = _configuration.GetValue<int>("Jwt:ExpirationMinutes", 60);
-
-        // This is a placeholder. In production, use a proper JWT library like System.IdentityModel.Tokens.Jwt
-        var tokenData = $"{user.Id}|{user.Username}|{DateTime.UtcNow.AddMinutes(jwtExpiration):O}";
-        var tokenBytes = System.Text.Encoding.UTF8.GetBytes(tokenData);
-        return Convert.ToBase64String(tokenBytes);
     }
 }

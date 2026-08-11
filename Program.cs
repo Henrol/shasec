@@ -1,7 +1,11 @@
 using Serilog;
 using Shasec.Data;
 using Shasec.Client;
+using Shasec.Server.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 // Configure Serilog logging
 Log.Logger = new LoggerConfiguration()
@@ -46,6 +50,31 @@ try
     // Add AutoMapper
     builder.Services.AddAutoMapper(typeof(Program));
 
+    // JWT Authentication
+    var jwtSecret = builder.Configuration["Jwt:Secret"];
+    if (!string.IsNullOrEmpty(jwtSecret))
+    {
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "Shasec",
+                    ValidAudience = builder.Configuration["Jwt:Audience"] ?? "Shasec",
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+                };
+            });
+        builder.Services.AddAuthorization();
+    }
+
+    // Application services
+    builder.Services.AddScoped<JwtService>();
+    builder.Services.AddHostedService<SecretCleanupService>();
+
     // Add Controllers
     builder.Services.AddControllers();
 
@@ -69,6 +98,8 @@ try
     app.UseHttpsRedirection();
     app.UseStaticFiles();
     app.UseCors("AllowAll");
+    app.UseAuthentication();
+    app.UseAuthorization();
     app.UseRouting();
 
     // Map API controllers
