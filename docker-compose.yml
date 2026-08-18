@@ -1,15 +1,14 @@
-version: "3.9"
-
 services:
   shasec:
     build: .
     ports:
       - "8080:8080"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
-      - Sqlite__DataDirectory=/app/data
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+      - ConnectionStrings__DefaultConnection=${DEFAULT_CONNECTION_STRING:-}
       - Jwt__Secret=${JWT_SECRET}
       - Encryption__Key=${ENCRYPTION_KEY}
+      - DataProtection__KeysDirectory=${DATA_PROTECTION_KEYS_DIRECTORY:-/app/keys}
       - Oidc__AzureEntra__Authority=${AZURE_ENTRA_AUTHORITY:-}
       - Oidc__AzureEntra__ClientId=${AZURE_ENTRA_CLIENT_ID:-}
       - Oidc__AzureEntra__ClientSecret=${AZURE_ENTRA_CLIENT_SECRET:-}
@@ -17,9 +16,4 @@ services:
       - InitialAdmin__Username=${INITIAL_ADMIN_USERNAME:-}
       - InitialAdmin__Password=${INITIAL_ADMIN_PASSWORD:-}
       - InitialAdmin__Email=${INITIAL_ADMIN_EMAIL:-}
-    volumes:
-      - sqlitedata:/app/data
     restart: unless-stopped
-
-volumes:
-  sqlitedata:

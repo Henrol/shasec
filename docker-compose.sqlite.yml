@@ -1,0 +1,11 @@
+services:
+  shasec:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Sqlite__DataDirectory=/app/data
+      - DataProtection__KeysDirectory=/app/data/keys
+    volumes:
+      - sqlitedata:/app/data
+
+volumes:
+  sqlitedata:

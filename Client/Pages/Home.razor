@@ -3,6 +3,7 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Shasec – Share a Secret</PageTitle>
 
@@ -97,6 +98,12 @@
             return;
         }
 
+        if (_usePassword && string.IsNullOrWhiteSpace(_password))
+        {
+            Snackbar.Add("Please enter a password or turn off password protection.", Severity.Warning);
+            return;
+        }
+
         _loading = true;
         try
         {
@@ -131,7 +138,17 @@
     private async Task CopyLink()
     {
         if (_shareLink is not null)
-            Snackbar.Add("Link copied to clipboard!", Severity.Success);
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("navigator.clipboard.writeText", _shareLink);
+                Snackbar.Add("Link copied to clipboard!", Severity.Success);
+            }
+            catch
+            {
+                Snackbar.Add("Could not copy link to clipboard.", Severity.Error);
+            }
+        }
     }
 
     private void Reset()

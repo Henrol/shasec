@@ -5,6 +5,7 @@ using Shasec.Server.Services;
 using MudBlazor.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
@@ -32,12 +33,21 @@ try
         });
     });
 
+    var sqliteDataDirectory = builder.Configuration["Sqlite:DataDirectory"] ?? ".";
+    var dataProtectionKeysDirectory = builder.Configuration["DataProtection:KeysDirectory"]
+        ?? Path.Combine(sqliteDataDirectory, "keys");
+    Directory.CreateDirectory(dataProtectionKeysDirectory);
+
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysDirectory))
+        .SetApplicationName("Shasec");
+
     // Add Entity Framework Core
     var environment = builder.Environment;
     if (environment.IsDevelopment())
     {
         // SQLite — use /app/data in container so the DB survives restarts via mounted volume
-        var dbPath = Path.Combine(builder.Configuration["Sqlite:DataDirectory"] ?? ".", "shasec.db");
+        var dbPath = Path.Combine(sqliteDataDirectory, "shasec.db");
         builder.Services.AddDbContext<ShasecDbContext>(options =>
             options.UseSqlite($"Data Source={dbPath}"));
     }
@@ -81,7 +91,7 @@ try
     builder.Services.AddControllers();
 
     builder.Services.AddRazorComponents()
-        .AddInteractiveWebAssemblyComponents();
+        .AddInteractiveServerComponents();
     builder.Services.AddMudServices();
     // HttpClient used by pages in server pre-render pass (pre-render is disabled below)
     builder.Services.AddScoped(sp =>
@@ -114,7 +124,7 @@ try
 
     // Serve Blazor Web App — CSS is in App.razor <head> so icons are styled even when pre-rendered
     app.MapRazorComponents<App>()
-        .AddInteractiveWebAssemblyRenderMode();
+        .AddInteractiveServerRenderMode();
 
     // Database initialization + admin seed
     using (var scope = app.Services.CreateScope())
